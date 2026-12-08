@@ -264,10 +264,11 @@ fn on_page(s: &State, page: usize) -> Vec<usize> {
     let mut list: Vec<usize> = (0..s.opts.len())
         .filter(|&i| s.opts[i].def.page == target)
         .collect();
-    // The first page ends with the menu's style (the way to the new look) and
-    // the export and import of the settings.
+    // The first page ends with the window mode (as the new look's Display tab
+    // has it), the menu's style (the way to the new look) and the export and
+    // import of the settings.
     if page == TAB_PICTURE {
-        list.extend([STYLE_ROW, EXPORT_ROW, IMPORT_ROW]);
+        list.extend([DISPLAY_ROW, STYLE_ROW, EXPORT_ROW, IMPORT_ROW]);
     }
     list
 }
@@ -277,10 +278,17 @@ const STYLE_ROW: usize = usize::MAX;
 /// The settings export and import, rows of the classic panel after the style.
 const EXPORT_ROW: usize = usize::MAX - 1;
 const IMPORT_ROW: usize = usize::MAX - 2;
+/// The window mode (windowed or borderless full screen), the new look's start option.
+const DISPLAY_ROW: usize = usize::MAX - 3;
 
 /// Whether a row of a page is one of these and no option.
 fn special(o: usize) -> bool {
-    o >= IMPORT_ROW
+    o >= DISPLAY_ROW
+}
+
+/// The window mode's place among the start options.
+fn display_start() -> usize {
+    super::extra::start("display_mode").expect("display_mode is a start option")
 }
 
 /// Where `pick` stands in an option's picks: the default first.
@@ -591,6 +599,17 @@ fn act_on(s: &mut State, act: u32) {
     }
     if o == IMPORT_ROW && act & CONFIRM != 0 {
         s.menu.note = Some(share::start_import(s));
+        return;
+    }
+    if o == DISPLAY_ROW && act & CONFIRM != 0 {
+        // As the new look's row: the other mode at once, kept for the next start.
+        let i = display_start();
+        if super::extra::fixed(i) {
+            s.menu.note = Some(larp_core::i18n::text("look.start.fixed").to_owned());
+        } else {
+            let to = (super::extra::current(s, i) + 1) % super::extra::STARTS[i].values.len();
+            super::extra::set(s, i, to);
+        }
         return;
     }
     if let Some(e) = s.menu.edit.filter(|_| !special(o)) {
@@ -1268,6 +1287,21 @@ fn show_classic(s: &State) {
             continue;
         };
         let selected = top + slot == at;
+        if o == DISPLAY_ROW {
+            let i = display_start();
+            let fixed = super::extra::fixed(i);
+            let value = super::extra::name(super::extra::STARTS[i].values[super::extra::current(s, i)].1);
+            let (when, when_tone) = if fixed { ("menu.when.env", Tone::Fixed) } else { ("menu.when.now", Tone::Now) };
+            rows.push(row(
+                if selected { Band::Selected } else { Band::Plain },
+                vec![
+                    span(LABEL_AT, larp_core::i18n::text("look.start.display_mode.label"), if selected { Tone::Heading } else { Tone::Text }),
+                    span(VALUE_AT, value, if fixed { Tone::Fixed } else { Tone::Value }),
+                    span(WHEN_AT, larp_core::i18n::text(when), when_tone),
+                ],
+            ));
+            continue;
+        }
         if special(o) {
             let tone = if selected { Tone::Heading } else { Tone::Text };
             let (label, value, when) = match o {
@@ -1331,6 +1365,7 @@ fn show_classic(s: &State) {
     let mut about = match (selected, special_row) {
         (Some(o), _) => wrap(setting_about(o.def), (COLUMNS - 2) as usize),
         (None, Some(STYLE_ROW)) => wrap(larp_core::i18n::text("look.menu_style.about"), (COLUMNS - 2) as usize),
+        (None, Some(DISPLAY_ROW)) => wrap(larp_core::i18n::text("look.start.display_mode.about"), (COLUMNS - 2) as usize),
         (None, Some(EXPORT_ROW)) => wrap(&larp_core::i18n::format("look.share.export.about", &[&share::FILE_NAME]), (COLUMNS - 2) as usize),
         (None, Some(_)) => wrap(larp_core::i18n::text("look.share.import.about"), (COLUMNS - 2) as usize),
         (None, None) => Vec::new(),
